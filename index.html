@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>إرسال مكاني بسرعة</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+body{margin:0;background:#0B1220;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{max-width:440px;width:100%;text-align:center}
+h1{font-size:2rem;margin:0 0 10px}
+p{color:#CBD5E1;font-size:1.1rem;line-height:1.8}
+#sos{width:230px;height:230px;border-radius:50%;border:8px solid #FCA5A5;background:radial-gradient(circle at 35% 30%,#F87171,#DC2626 65%);color:#fff;font-size:1.7rem;font-weight:800;cursor:pointer;box-shadow:0 0 0 12px rgba(220,38,38,.25),0 18px 40px rgba(0,0,0,.5);margin:26px auto;display:block}
+#sos:active{transform:scale(.97)}
+#sos:disabled{opacity:.6}
+#status{font-size:1.15rem;min-height:2em;line-height:1.8}
+.ok{color:#34D399}.err{color:#F87171}
+a.wa{display:none;background:#25D366;color:#06281A;font-weight:800;text-decoration:none;padding:16px 22px;border-radius:14px;font-size:1.15rem;margin-top:14px}
+small{color:#94A3B8;line-height:1.7;display:block;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>🆘 إرسال مكاني</h1>
+<p>لو في خطر أو محتاجة مساعدة، دوسي الزرار الأحمر ووافقي على إذن الموقع، ومكانك وصورة أمامية وخلفية هيتبعتوا لأحمد على طول عشان يعرف شكل المكان.</p>
+<button id="sos">ابعت مكاني<br>دلوقتي</button>
+<div id="status"></div>
+<a class="wa" id="waBtn" target="_blank" rel="noopener">ابعت المكان واتساب كمان 💬</a>
+<small>الموقع بيتبعت بس لما تدوسي الزرار وتوافقي، ومفيش تتبع في الخلفية.</small>
+</div>
+<script>
+const SB='https://uhrjpehawouhmstvpque.supabase.co';
+const KEY='sb_publishable_i-CbHOiVVAB0AhNnCadCAg_rE-1vfHo';
+const btn=document.getElementById('sos'),status=document.getElementById('status'),wa=document.getElementById('waBtn');
+btn.addEventListener('click',()=>{
+  if(!navigator.geolocation){status.innerHTML='<span class="err">المتصفح ده مش بيدعم الموقع، افتحي اللينك في كروم.</span>';return;}
+  btn.disabled=true;btn.innerHTML='جاري تحديد<br>المكان…';
+  status.textContent='استني ثواني ووافقي على إذن الموقع لو ظهر…';
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=Math.round(pos.coords.accuracy||0);
+    const maps='https://www.google.com/maps?q='+lat+','+lng;
+    status.textContent='اتحدد المكان، جاري تصوير المكان وإرساله… وافقي على إذن الكاميرا لو ظهر.';
+    async function snap(facing){
+      try{
+        const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+        const video=document.createElement('video');
+        video.srcObject=stream;video.muted=true;video.playsInline=true;
+        await video.play();
+        await new Promise(r=>setTimeout(r,900));
+        const canvas=document.createElement('canvas');
+        canvas.width=video.videoWidth||1280;canvas.height=video.videoHeight||720;
+        canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+        stream.getTracks().forEach(t=>t.stop());
+        const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.82));
+        if(!blob)return null;
+        const path=crypto.randomUUID()+'.jpg';
+        const up=await fetch(SB+'/storage/v1/object/sos-media/'+path,{method:'POST',
+          headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'image/jpeg','x-upsert':'false'},
+          body:blob});
+        return up.ok?path:null;
+      }catch(e){return null;}
+    }
+    const photoPath=await snap('environment');
+    status.textContent='اتصورت الكاميرا الخلفية، جاري تصوير الكاميرا الأمامية…';
+    const photoFrontPath=await snap('user');
+    let saved=false;
+    try{
+      const r=await fetch(SB+'/rest/v1/sos_locations',{method:'POST',
+        headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
+        body:JSON.stringify({lat,lng,accuracy:acc,photo_path:photoPath,photo_front_path:photoFrontPath,user_agent:navigator.userAgent.slice(0,200)})});
+      saved=r.ok;
+    }catch(e){}
+    const msg='🆘 أنا محتاجة مساعدة، ده مكاني دلوقتي:\n'+maps+'\n(دقة الموقع حوالي '+acc+' متر)';
+    wa.href='https://wa.me/201220763632?text='+encodeURIComponent(msg);
+    wa.style.display='block';
+    status.innerHTML='<span class="ok">✅ مكانك'+(photoPath?' وصورة المكان':'')+' اتبعت. دوسي زرار الواتساب الأخضر كمان عشان يوصل لأحمد فوراً.</span>';
+    btn.innerHTML='اتبعت ✅<br>دوسي تاني لو اتحركتي';
+    btn.disabled=false;
+  },err=>{
+    btn.disabled=false;btn.innerHTML='ابعت مكاني<br>دلوقتي';
+    status.innerHTML='<span class="err">معرفناش نجيب المكان. فعّلي الـGPS ووافقي على إذن الموقع وحاولي تاني، أو افتحي اللينك في كروم.</span>';
+  },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+});
+</script>
+</body>
+</html>
