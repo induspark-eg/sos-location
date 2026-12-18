@@ -27,7 +27,8 @@ small{color:#94A3B8;line-height:1.7;display:block;margin-top:22px}
 <button id="sos">ابعت مكاني<br>دلوقتي</button>
 <div id="status"></div>
 <a class="wa" id="waBtn" target="_blank" rel="noopener">ابعت المكان واتساب كمان 💬</a>
-<small>الموقع بيتبعت بس لما تدوسي الزرار وتوافقي، ومفيش تتبع في الخلفية.</small>
+<button id="stopTrack" style="display:none;width:100%;padding:16px;border:0;border-radius:14px;background:#334155;color:#fff;font-size:1.1rem;font-weight:800;margin-top:12px;cursor:pointer">إيقاف التتبع</button>
+<small>الموقع بيتبعت بس لما تدوسي الزرار وتوافقي، والتتبع بيشتغل بس بعد ما تدوسي الزرار، وتقدري توقفيه في أي وقت.</small>
 </div>
 <script>
 const SB='https://uhrjpehawouhmstvpque.supabase.co';
@@ -75,13 +76,49 @@ btn.addEventListener('click',()=>{
     wa.href='https://wa.me/201220763632?text='+encodeURIComponent(msg);
     wa.style.display='block';
     status.innerHTML='<span class="ok">✅ مكانك'+(photoPath?' وصورة المكان':'')+' اتبعت. دوسي زرار الواتساب الأخضر كمان عشان يوصل لأحمد فوراً.</span>';
-    btn.innerHTML='اتبعت ✅<br>دوسي تاني لو اتحركتي';
-    btn.disabled=false;
+    btn.innerHTML='اتبعت ✅<br>التتبع شغال';
+    btn.disabled=true;
+    startTracking();
   },err=>{
     btn.disabled=false;btn.innerHTML='ابعت مكاني<br>دلوقتي';
     status.innerHTML='<span class="err">معرفناش نجيب المكان. فعّلي الـGPS ووافقي على إذن الموقع وحاولي تاني، أو افتحي اللينك في كروم.</span>';
   },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 });
+let watchId=null,lastSent=0,lastLat=null,lastLng=null;
+async function sendUpdate(lat,lng,acc){
+  try{
+    await fetch(SB+'/rest/v1/sos_locations',{method:'POST',
+      headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
+      body:JSON.stringify({lat,lng,accuracy:acc,user_agent:navigator.userAgent.slice(0,200)})});
+  }catch(e){}
+}
+function distM(a,b,c,d){
+  const R=6371000,t=x=>x*Math.PI/180;
+  const h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function startTracking(){
+  const stop=document.getElementById('stopTrack');
+  stop.style.display='block';
+  status.innerHTML='<span class="ok">✅ اتبعت، والتتبع شغال دلوقتي: مكانك بيتبعت لأحمد كل ما تتحركي. خلي الصفحة دي مفتوحة.</span>';
+  watchId=navigator.geolocation.watchPosition(pos=>{
+    const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=Math.round(pos.coords.accuracy||0);
+    const now=Date.now();
+    const moved=lastLat===null?9999:distM(lastLat,lastLng,lat,lng);
+    if(now-lastSent>15000||moved>25){
+      lastSent=now;lastLat=lat;lastLng=lng;
+      sendUpdate(lat,lng,acc);
+      const maps='https://www.google.com/maps?q='+lat+','+lng;
+      wa.href='https://wa.me/201220763632?text='+encodeURIComponent('🆘 أنا محتاجة مساعدة، ده مكاني دلوقتي:\n'+maps);
+    }
+  },()=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  stop.onclick=()=>{
+    if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+    watchId=null;stop.style.display='none';
+    btn.disabled=false;btn.innerHTML='ابعت مكاني<br>دلوقتي';
+    status.textContent='التتبع وقف. دوسي الزرار الأحمر لو احتجتي تبعتي تاني.';
+  };
+}
 </script>
 </body>
 </html>
